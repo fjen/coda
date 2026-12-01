@@ -6,7 +6,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -17,6 +17,7 @@ from coda.apps.blocklist.models import BlockList
 from coda.apps.breadcrumbs.decorators import breadcrumb
 from coda.apps.domainqueryset import DomainModelProtocol, DomainQuerySet
 from coda.apps.fundingrequests.models import FundingRequest
+from coda.apps.prototype import PROTOTYPE_VARIANT
 from coda.apps.publishers.models import Publisher
 from coda.apps.search import build_search_filter
 from coda.apps.views import EntityListView
@@ -28,6 +29,7 @@ class PublisherViewModel(DomainModelProtocol[int]):
     name: str
     is_blocked: bool
     detail_url: str
+    journal_count: int = 0
 
 
 @breadcrumb("Publishers", parent_url_name="publishing:home")
@@ -47,7 +49,10 @@ class PublisherListView(LoginRequiredMixin, EntityListView[PublisherViewModel]):
 
     def get_entities(self, request: Any) -> Sequence[PublisherViewModel]:
         search_term = request.GET.get("query", "").strip()
-        queryset = Publisher.objects.filter(build_search_filter(search_term, "name"))
+        queryset = Publisher.objects.all()
+        if request.GET.get("variant") == PROTOTYPE_VARIANT:
+            queryset = queryset.annotate(journal_count=Count("journals"))
+        queryset = queryset.filter(build_search_filter(search_term, "name"))
         if request.GET.get("blocked_only") == "on":
             queryset = queryset.filter(pk__in=self.blocked_publisher_ids)
         return DomainQuerySet(queryset.order_by("name"), self.publisher_viewmodel)
@@ -58,7 +63,15 @@ class PublisherListView(LoginRequiredMixin, EntityListView[PublisherViewModel]):
             name=publisher.name,
             is_blocked=publisher.id in self.blocked_publisher_ids,
             detail_url=publisher.get_absolute_url(),
+            journal_count=int(getattr(publisher, "journal_count", 0)),
         )
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
+            context["variant"] = PROTOTYPE_VARIANT
+            context["variant_list_template"] = "publishers/prototype/publisher_list_d.html"
+        return context
 
 
 @breadcrumb("Publisher Detail", parent_url_name="publishing:publishers:list", preserve_filters=True)

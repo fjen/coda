@@ -17,6 +17,7 @@ from coda.apps.domainqueryset import DomainModelProtocol, DomainQuerySet
 from coda.apps.fundingrequests.models import FundingRequest
 from coda.apps.journals.forms import JournalForm
 from coda.apps.journals.models import Journal
+from coda.apps.prototype import PROTOTYPE_VARIANT
 from coda.apps.search import build_search_filter
 from coda.apps.views import EntityListView
 
@@ -102,6 +103,13 @@ class JournalListView(LoginRequiredMixin, EntityListView[JournalViewModel]):
             is_blocked=journal.id in self.blocked_journal_ids,
             block_reason_display=self.block_reasons.get(journal.id, ""),
         )
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
+            context["variant"] = PROTOTYPE_VARIANT
+            context["variant_list_template"] = "journals/prototype/journal_list_d.html"
+        return context
 
 
 journal_list_view = JournalListView.as_view()

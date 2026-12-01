@@ -17,8 +17,10 @@ from coda.apps.contracts.forms import ContractForm, ContractLinkForm, EntityForm
 from coda.apps.contracts.mappers import ContractDomainMapper
 from coda.apps.contracts.models import Contract as ContractModel
 from coda.apps.contracts.models import ContractLink, ContractLinkType
+from coda.apps.contracts.prototype import build_prototype_context
 from coda.apps.contracts.search import CONTRACT_SEARCH_FIELD_ALIASES
 from coda.apps.journals.models import Journal
+from coda.apps.prototype import PROTOTYPE_VARIANT
 from coda.apps.publishers.models import Publisher
 from coda.apps.search import SearchFieldAliases
 from coda.apps.views import SimpleSearchEntityListView
@@ -48,6 +50,12 @@ class ContractListView(LoginRequiredMixin, SimpleSearchEntityListView[ContractMo
 
     def map_entity(self, entity: ContractModel) -> Contract:
         return ContractDomainMapper.map(entity)
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
+            context = context | build_prototype_context(context["entities"])
+        return context
 
 
 @login_required
