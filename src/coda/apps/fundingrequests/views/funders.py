@@ -5,7 +5,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import QuerySet
+from django.db.models import Count, QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -33,6 +33,7 @@ from coda.apps.fundingrequests.services.funder_services import (
     search_organizations_for_merge,
     update_funder_from_ror,
 )
+from coda.apps.prototype import PROTOTYPE_VARIANT
 from coda.apps.search import SearchFieldAliases
 from coda.apps.views import SimpleSearchEntityListView
 from coda.contexts.fundingrequest.services.funder_resolution.ror_client.ror_client import RORClient
@@ -78,12 +79,22 @@ class FundingOrganizationListView(
     def filter_queryset(
         self, queryset: QuerySet[FundingOrganization], request: HttpRequest
     ) -> QuerySet[FundingOrganization]:
+        if request.GET.get("variant") == PROTOTYPE_VARIANT:
+            return queryset.annotate(
+                funding_request_count=Count(
+                    "externalfunding__funding_request", distinct=True
+                )
+            ).prefetch_related("links__type")
         return queryset.prefetch_related("links")
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        return super().get_context_data(**kwargs) | {
+        context = super().get_context_data(**kwargs) | {
             "include_archived": self.request.GET.get("include_archived") == "on",
         }
+        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
+            context["variant"] = PROTOTYPE_VARIANT
+            context["variant_list_template"] = "fundingrequests/funders/prototype/funder_list_d.html"
+        return context
 
 
 fundingorganizations_list = FundingOrganizationListView.as_view()

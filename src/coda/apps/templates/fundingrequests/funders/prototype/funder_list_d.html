@@ -1,0 +1,74 @@
+{% comment %}
+Prototype D preview for the funder list: full-row cards.
+Reachable only via ?variant=D; throwaway alongside the other row-card previews.
+{% endcomment %}
+{% include "prototype/row_card_styles.html" %}
+
+<section aria-label="Funding organization row cards">
+    <ul class="undecorated row-card-list">
+        {% for entity in entities %}
+            <li>
+                <article class="row-card">
+                    <div class="row-card__heading">
+                        <div class="row-card__identity">
+                            <h2 class="row-card__title">
+                                <a href="{% url 'fundingrequests:funder_detail' pk=entity.id %}">{{ entity.name }}</a>
+                            </h2>
+                            {% if entity.archived_at %}
+                                {% include "partials/status_pill.html" with pill_text="Archived" pill_tone="archived" %}
+                            {% endif %}
+                        </div>
+                        <div class="row-card__actions">
+                            <a href="{% url 'fundingrequests:funders_update' pk=entity.id %}"
+                               class="button">Edit</a>
+                            {% if entity.archived_at %}
+                                <button type="button"
+                                        class="outline success"
+                                        hx-get="{% url 'fundingrequests:funder_request_restore' pk=entity.id %}"
+                                        hx-target="body"
+                                        hx-swap="beforeend">Restore</button>
+                            {% else %}
+                                <button type="button"
+                                        class="secondary"
+                                        hx-get="{% url 'fundingrequests:funder_request_archive' pk=entity.id %}"
+                                        hx-target="body"
+                                        hx-swap="beforeend"
+                                        hx-push-url="false">Archive</button>
+                                <button type="button"
+                                        class="danger"
+                                        hx-get="{% url 'fundingrequests:funder_request_delete' pk=entity.id %}"
+                                        hx-target="body"
+                                        hx-swap="beforeend"
+                                        hx-push-url="false">Delete</button>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <dl class="row-card__props">
+                        <div class="row-card__prop">
+                            <dt>Status</dt>
+                            <dd>
+                                {% if entity.archived_at %}Archived{% else %}Active{% endif %}
+                            </dd>
+                        </div>
+                        <div class="row-card__prop">
+                            <dt>Funding requests</dt>
+                            <dd>{{ entity.funding_request_count }}</dd>
+                        </div>
+                    </dl>
+                    <section class="row-card__ids">
+                        <div class="row-card__chips">
+                            {% for link in entity.links.all %}
+                                <span class="row-card__chip">
+                                    <span class="row-card__chip-type">{{ link.type.name }}</span>
+                                    <span>{{ link.value }}</span>
+                                </span>
+                            {% empty %}
+                                <span class="row-card__muted">No identifiers assigned.</span>
+                            {% endfor %}
+                        </div>
+                    </section>
+                </article>
+            </li>
+        {% endfor %}
+    </ul>
+</section>
