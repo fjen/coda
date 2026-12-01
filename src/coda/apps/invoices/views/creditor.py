@@ -3,7 +3,7 @@ from typing import Any
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import QuerySet
+from django.db.models import Count, QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -15,6 +15,7 @@ from coda.apps.breadcrumbs.decorators import breadcrumb
 from coda.apps.invoices import repository, services
 from coda.apps.invoices.forms import CreditorForm
 from coda.apps.invoices.models import Creditor
+from coda.apps.prototype import PROTOTYPE_VARIANT
 from coda.apps.views import SimpleSearchEntityListView
 from coda.domain.finance.invoice import CreditorId
 
@@ -31,14 +32,19 @@ class CreditorListView(LoginRequiredMixin, SimpleSearchEntityListView[Creditor, 
 
     def get_base_queryset(self, request: HttpRequest) -> QuerySet[Creditor]:
         include_archived = request.GET.get("include_archived") == "on"
-        if include_archived:
-            return Creditor.all_objects.all()
-        return Creditor.objects.all()
+        queryset = Creditor.all_objects.all() if include_archived else Creditor.objects.all()
+        if request.GET.get("variant") == PROTOTYPE_VARIANT:
+            queryset = queryset.annotate(invoice_count=Count("invoice"))
+        return queryset
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        return super().get_context_data(**kwargs) | {
+        context = super().get_context_data(**kwargs) | {
             "include_archived": self.request.GET.get("include_archived") == "on",
         }
+        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
+            context["variant"] = PROTOTYPE_VARIANT
+            context["variant_list_template"] = "invoices/creditors/prototype/creditor_list_d.html"
+        return context
 
 
 @breadcrumb("Creditor Detail", parent_url_name="invoices:creditor_list")

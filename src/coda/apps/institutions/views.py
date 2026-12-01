@@ -21,6 +21,7 @@ from coda.apps.institutions import repository, services
 from coda.apps.institutions.forms import InstitutionForm, InstitutionLinkForm
 from coda.apps.institutions.models import Institution, InstitutionLink, InstitutionLinkType
 from coda.apps.preferences.models import GlobalPreferences
+from coda.apps.prototype import PROTOTYPE_VARIANT
 from coda.apps.views import SimpleSearchEntityListView
 
 INSTITUTION_IMPORT_VIEW_URL = "institutions:import_view"
@@ -89,9 +90,13 @@ class InstitutionListView(LoginRequiredMixin, SimpleSearchEntityListView[Institu
         return DomainQuerySet(qs, lambda x: x)
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        return super().get_context_data(**kwargs) | {
+        context = super().get_context_data(**kwargs) | {
             "include_archived": self.request.GET.get("include_archived") == "on",
         }
+        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
+            context["variant"] = PROTOTYPE_VARIANT
+            context["variant_list_template"] = "institutions/prototype/institution_list_d.html"
+        return context
 
 
 institution_list_view = InstitutionListView.as_view()
