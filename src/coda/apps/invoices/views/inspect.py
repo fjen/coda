@@ -30,6 +30,7 @@ from coda.apps.listfilters import (
     ListRegionMixin,
 )
 from coda.apps.preferences.models import GlobalPreferences
+from coda.apps.prototype import PROTOTYPE_VARIANT
 from coda.apps.views import EntityListView
 from coda.contexts.finance.dto.edit_position_dtos import DEFAULT_TAX_RATE_PERCENTAGE
 from coda.contexts.finance.services import invoice_service
@@ -123,6 +124,10 @@ class _InvoiceListBaseView(LoginRequiredMixin, EntityListView[InvoiceListItem]):
         ctx["filter_count"] = summary.count
         ctx["filter_errors"] = summary.errors
         ctx["filter_form"] = filter_form
+
+        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
+            ctx["variant"] = PROTOTYPE_VARIANT
+            ctx["variant_list_template"] = "invoices/prototype/invoice_list_d.html"
 
         return ctx
 
