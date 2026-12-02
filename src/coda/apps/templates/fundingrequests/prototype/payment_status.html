@@ -1,0 +1,9 @@
+<strong>{{ payment_status.status }}</strong>
+{% if payment_status.contract_name %}
+    <br>
+    Contract:
+    <a href="{{ payment_status.url }}">{{ payment_status.contract_name }} ({{ payment_status.contract_year }})</a>
+{% elif payment_status.url_title %}
+    <br>
+    <a href="{{ payment_status.url }}">{{ payment_status.url_title }}</a>
+{% endif %}

@@ -87,6 +87,8 @@ class InstitutionListView(LoginRequiredMixin, SimpleSearchEntityListView[Institu
         qs = repository.search(
             name=search_term if search_term else None, include_archived=include_archived
         )
+        if request.GET.get("variant") == PROTOTYPE_VARIANT:
+            qs = qs.prefetch_related("links__type")
         return DomainQuerySet(qs, lambda x: x)
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:

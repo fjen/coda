@@ -17,6 +17,10 @@ from coda.apps.fundingrequests.forms import (
     publication_state_choices,
 )
 from coda.apps.fundingrequests.models import Label
+from coda.apps.fundingrequests.prototype import (
+    FUNDING_REQUEST_LIST_TEMPLATE,
+    FUNDING_REQUEST_VARIANT,
+)
 from coda.apps.fundingrequests.queries import list as list_query
 from coda.apps.fundingrequests.queries.models import FundingRequestListItem
 from coda.apps.listfilters import (
@@ -82,7 +86,7 @@ class FundingRequestListView(LoginRequiredMixin, EntityListView[FundingRequestLi
             date_range_error=date_range_error,
         )
 
-        return ctx | {
+        context = ctx | {
             "labels": labels,
             "label_pills": build_label_pills(
                 self.request, labels, included=filter_form.selected_label_ids
@@ -93,6 +97,10 @@ class FundingRequestListView(LoginRequiredMixin, EntityListView[FundingRequestLi
             "active_filters": summary.chips,
             "filter_form": filter_form,
         }
+        if self.request.GET.get("variant") == FUNDING_REQUEST_VARIANT:
+            context["variant"] = FUNDING_REQUEST_VARIANT
+            context["variant_list_template"] = FUNDING_REQUEST_LIST_TEMPLATE
+        return context
 
 
 _LISTVIEW_URL = "fundingrequests:list"
