@@ -17,8 +17,8 @@ from coda.apps.blocklist.models import BlockList
 from coda.apps.breadcrumbs.decorators import breadcrumb
 from coda.apps.domainqueryset import DomainModelProtocol, DomainQuerySet
 from coda.apps.fundingrequests.models import FundingRequest
-from coda.apps.prototype import PROTOTYPE_VARIANT
 from coda.apps.publishers.models import Publisher
+from coda.apps.row_cards import RowCard, row_property
 from coda.apps.search import build_search_filter
 from coda.apps.views import EntityListView
 
@@ -34,7 +34,6 @@ class PublisherViewModel(DomainModelProtocol[int]):
 
 @breadcrumb("Publishers", parent_url_name="publishing:home")
 class PublisherListView(LoginRequiredMixin, EntityListView[PublisherViewModel]):
-    entity_list_item_template = "publishers/publisher_list_item.html"
     entity_name = "Publishers"
     entity_create_url = "publishing:publishers:create"
     use_generic_entity_filter = True
@@ -49,13 +48,26 @@ class PublisherListView(LoginRequiredMixin, EntityListView[PublisherViewModel]):
 
     def get_entities(self, request: Any) -> Sequence[PublisherViewModel]:
         search_term = request.GET.get("query", "").strip()
-        queryset = Publisher.objects.all()
-        if request.GET.get("variant") == PROTOTYPE_VARIANT:
-            queryset = queryset.annotate(journal_count=Count("journals"))
+        queryset = Publisher.objects.all().annotate(journal_count=Count("journals"))
         queryset = queryset.filter(build_search_filter(search_term, "name"))
         if request.GET.get("blocked_only") == "on":
             queryset = queryset.filter(pk__in=self.blocked_publisher_ids)
         return DomainQuerySet(queryset.order_by("name"), self.publisher_viewmodel)
+
+    def build_row(self, entity: PublisherViewModel) -> RowCard:
+        return RowCard(
+            entity=entity,
+            title=entity.name,
+            url=entity.detail_url,
+            badges_template=(
+                "publishers/partials/list_row.html#badges" if entity.is_blocked else ""
+            ),
+            actions_template="publishers/partials/list_row.html#actions",
+            properties=(
+                row_property("Journals", entity.journal_count),
+                row_property("Status", "Blocked" if entity.is_blocked else "Not blocked"),
+            ),
+        )
 
     def publisher_viewmodel(self, publisher: Publisher) -> PublisherViewModel:
         return PublisherViewModel(
@@ -65,13 +77,6 @@ class PublisherListView(LoginRequiredMixin, EntityListView[PublisherViewModel]):
             detail_url=publisher.get_absolute_url(),
             journal_count=int(getattr(publisher, "journal_count", 0)),
         )
-
-    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context = super().get_context_data(**kwargs)
-        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
-            context["variant"] = PROTOTYPE_VARIANT
-            context["variant_list_template"] = "publishers/prototype/publisher_list_d.html"
-        return context
 
 
 @breadcrumb("Publisher Detail", parent_url_name="publishing:publishers:list", preserve_filters=True)

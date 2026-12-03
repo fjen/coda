@@ -1,5 +1,4 @@
 {% url 'invoices:list' as filter_clear_url %}
-{% if variant %}<input type="hidden" name="variant" value="{{ variant }}">{% endif %}
 {% include "partials/filter_header.html" with filter_clear_url=filter_clear_url %}
 {% include "partials/filter_active_filters.html" with filter_list_id="invoice-list" %}
 <div class="filter-group">

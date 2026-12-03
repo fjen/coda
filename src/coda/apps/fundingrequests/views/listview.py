@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils.functional import cached_property
 
 from coda.apps.breadcrumbs.decorators import breadcrumb
+from coda.apps.common.query import merge_query_params
 from coda.apps.contracts.models import Contract
 from coda.apps.domainqueryset import LazyBulkQuerySet
 from coda.apps.fundingrequests import fundingrequest_query as fq
@@ -17,10 +18,6 @@ from coda.apps.fundingrequests.forms import (
     publication_state_choices,
 )
 from coda.apps.fundingrequests.models import Label
-from coda.apps.fundingrequests.prototype import (
-    FUNDING_REQUEST_LIST_TEMPLATE,
-    FUNDING_REQUEST_VARIANT,
-)
 from coda.apps.fundingrequests.queries import list as list_query
 from coda.apps.fundingrequests.queries.models import FundingRequestListItem
 from coda.apps.listfilters import (
@@ -28,6 +25,7 @@ from coda.apps.listfilters import (
     FilterSummary,
     ListRegionMixin,
 )
+from coda.apps.row_cards import RowCard, RowSection, row_property
 from coda.apps.views import EntityListView
 from coda.domain.date import DateRange
 
@@ -43,7 +41,6 @@ class FundingRequestListView(LoginRequiredMixin, EntityListView[FundingRequestLi
     template_name = "fundingrequests/fundingrequest_list.html"
     entity_name = "Funding Requests"
     entity_create_url = "fundingrequests:create_wizard"
-    entity_list_item_template = "fundingrequests/fundingrequest_list_item.html"
 
     @cached_property
     def _used_labels(self) -> list[Label]:
@@ -57,6 +54,52 @@ class FundingRequestListView(LoginRequiredMixin, EntityListView[FundingRequestLi
         return LazyBulkQuerySet(
             queryset=django_queryset,
             bulk_converter=list_query.get_list_items,
+        )
+
+    def build_row(self, entity: FundingRequestListItem) -> RowCard:
+        list_url = reverse("fundingrequests:list")
+        labels = []
+        for label in entity.labels:
+            query = merge_query_params(self.request.GET, labels=str(label.id))
+            labels.append(
+                {
+                    "name": label.name,
+                    "hexcolor": label.hexcolor,
+                    "url": f"{list_url}?{query.urlencode()}",
+                }
+            )
+
+        authors = entity.authors
+        return RowCard(
+            entity=entity,
+            title=entity.publication_title,
+            url=entity.url,
+            title_icon_template="fundingrequests/partials/list_row.html#title_icon",
+            badges_template=(
+                "fundingrequests/partials/list_row.html#badges"
+                if entity.has_invalid_contract_years
+                else ""
+            ),
+            actions_template="fundingrequests/partials/list_row.html#actions",
+            meta_template="fundingrequests/partials/list_row.html#meta",
+            properties=(
+                row_property("Type", entity.type),
+                row_property("Updated", entity.updated_at),
+                row_property("Publication state", entity.publication_state),
+                row_property(
+                    "Payment status",
+                    template="fundingrequests/partials/payment_status_inline.html",
+                    extra={"payment_status": entity.payment_status},
+                ),
+            ),
+            sections=(
+                RowSection(
+                    title=f"Authors ({len(authors)})",
+                    value=", ".join(authors) if authors else "No authors",
+                    muted=not authors,
+                ),
+            ),
+            labels=labels,
         )
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
@@ -97,9 +140,6 @@ class FundingRequestListView(LoginRequiredMixin, EntityListView[FundingRequestLi
             "active_filters": summary.chips,
             "filter_form": filter_form,
         }
-        if self.request.GET.get("variant") == FUNDING_REQUEST_VARIANT:
-            context["variant"] = FUNDING_REQUEST_VARIANT
-            context["variant_list_template"] = FUNDING_REQUEST_LIST_TEMPLATE
         return context
 
 

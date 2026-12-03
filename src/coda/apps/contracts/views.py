@@ -1,5 +1,5 @@
 import functools
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from django.contrib import messages
@@ -14,14 +14,14 @@ from django.views.decorators.http import require_POST
 from coda.apps.breadcrumbs.decorators import breadcrumb
 from coda.apps.contracts import repository
 from coda.apps.contracts.forms import ContractForm, ContractLinkForm, EntityFormset
+from coda.apps.contracts.list_rows import build_rows as build_contract_rows
 from coda.apps.contracts.mappers import ContractDomainMapper
 from coda.apps.contracts.models import Contract as ContractModel
 from coda.apps.contracts.models import ContractLink, ContractLinkType
-from coda.apps.contracts.prototype import build_prototype_context
 from coda.apps.contracts.search import CONTRACT_SEARCH_FIELD_ALIASES
 from coda.apps.journals.models import Journal
-from coda.apps.prototype import PROTOTYPE_VARIANT
 from coda.apps.publishers.models import Publisher
+from coda.apps.row_cards import RowCard
 from coda.apps.search import SearchFieldAliases
 from coda.apps.views import SimpleSearchEntityListView
 from coda.domain.contract import Contract, ContractId, PublisherId
@@ -33,7 +33,6 @@ class ContractListView(LoginRequiredMixin, SimpleSearchEntityListView[ContractMo
     model = ContractModel
     entity_name = "Contracts"
     entity_create_url = "contracts:create"
-    entity_list_item_template = "contracts/contract_list_item.html"
     use_generic_entity_filter = True
     entity_filter_extra_template = "contracts/contract_inactive_checkbox.html"
     entity_filter_helper_template = "partials/search_prefix_helper.html"
@@ -51,11 +50,8 @@ class ContractListView(LoginRequiredMixin, SimpleSearchEntityListView[ContractMo
     def map_entity(self, entity: ContractModel) -> Contract:
         return ContractDomainMapper.map(entity)
 
-    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context = super().get_context_data(**kwargs)
-        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
-            context = context | build_prototype_context(context["entities"])
-        return context
+    def build_rows(self, entities: Iterable[Contract]) -> list[RowCard]:
+        return build_contract_rows(entities)
 
 
 @login_required

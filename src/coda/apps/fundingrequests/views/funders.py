@@ -33,7 +33,7 @@ from coda.apps.fundingrequests.services.funder_services import (
     search_organizations_for_merge,
     update_funder_from_ror,
 )
-from coda.apps.prototype import PROTOTYPE_VARIANT
+from coda.apps.row_cards import RowCard, row_property
 from coda.apps.search import SearchFieldAliases
 from coda.apps.views import SimpleSearchEntityListView
 from coda.contexts.fundingrequest.services.funder_resolution.ror_client.ror_client import RORClient
@@ -61,7 +61,6 @@ class FundingOrganizationListView(
     model = FundingOrganization
     entity_name = "Funding Organizations"
     entity_create_url = "fundingrequests:funders_create"
-    entity_list_item_template = "fundingrequests/funders/funder_list_item.html"
     use_generic_entity_filter = True
     entity_filter_extra_template = "partials/archived_filter_checkbox.html"
     entity_filter_helper_template = "partials/search_prefix_helper.html"
@@ -79,22 +78,32 @@ class FundingOrganizationListView(
     def filter_queryset(
         self, queryset: QuerySet[FundingOrganization], request: HttpRequest
     ) -> QuerySet[FundingOrganization]:
-        if request.GET.get("variant") == PROTOTYPE_VARIANT:
-            return queryset.annotate(
-                funding_request_count=Count(
-                    "externalfunding__funding_request", distinct=True
-                )
-            ).prefetch_related("links__type")
-        return queryset.prefetch_related("links")
+        return queryset.annotate(
+            funding_request_count=Count("externalfunding__funding_request", distinct=True)
+        ).prefetch_related("links__type")
+
+    def build_row(self, entity: FundingOrganization) -> RowCard:
+        return RowCard(
+            entity=entity,
+            title=entity.name,
+            url=reverse("fundingrequests:funder_detail", kwargs={"pk": entity.pk}),
+            badges_template=(
+                "fundingrequests/funders/partials/list_row.html#badges"
+                if entity.archived_at
+                else ""
+            ),
+            actions_template="fundingrequests/funders/partials/list_row.html#actions",
+            properties=(
+                row_property("Status", "Archived" if entity.archived_at else "Active"),
+                row_property("Funding requests", getattr(entity, "funding_request_count", 0)),
+            ),
+            identifiers=entity.links.all(),
+        )
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context = super().get_context_data(**kwargs) | {
+        return super().get_context_data(**kwargs) | {
             "include_archived": self.request.GET.get("include_archived") == "on",
         }
-        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
-            context["variant"] = PROTOTYPE_VARIANT
-            context["variant_list_template"] = "fundingrequests/funders/prototype/funder_list_d.html"
-        return context
 
 
 fundingorganizations_list = FundingOrganizationListView.as_view()

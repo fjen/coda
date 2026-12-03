@@ -17,7 +17,7 @@ from coda.apps.domainqueryset import DomainModelProtocol, DomainQuerySet
 from coda.apps.fundingrequests.models import FundingRequest
 from coda.apps.journals.forms import JournalForm
 from coda.apps.journals.models import Journal
-from coda.apps.prototype import PROTOTYPE_VARIANT
+from coda.apps.row_cards import RowCard, row_property
 from coda.apps.search import build_search_filter
 from coda.apps.views import EntityListView
 
@@ -64,7 +64,6 @@ class JournalListView(LoginRequiredMixin, EntityListView[JournalViewModel]):
     paginate_by = 20
     entity_name = "Journals"
     entity_create_url = "publishing:journals:create"
-    entity_list_item_template = "journals/journal_list_item.html"
     search_fields: ClassVar[list[str]] = ["title", "eissn"]
     ordering: ClassVar[list[str]] = []
     use_generic_entity_filter = True
@@ -91,6 +90,20 @@ class JournalListView(LoginRequiredMixin, EntityListView[JournalViewModel]):
         order_by = self.ordering or self.search_fields
         return DomainQuerySet(queryset.order_by(*order_by), self.journal_viewmodel)
 
+    def build_row(self, entity: JournalViewModel) -> RowCard:
+        return RowCard(
+            entity=entity,
+            title=entity.title,
+            url=entity.detail_url,
+            badges_template=("journals/partials/list_row.html#badges" if entity.is_blocked else ""),
+            actions_template="journals/partials/list_row.html#actions",
+            properties=(
+                row_property("EISSN", entity.eissn),
+                row_property("Publisher", entity.publisher_name, url=entity.publisher_url),
+                row_property("Status", "Blocked" if entity.is_blocked else "Not blocked"),
+            ),
+        )
+
     def journal_viewmodel(self, journal: Journal) -> JournalViewModel:
         return JournalViewModel(
             id=journal.id,
@@ -103,13 +116,6 @@ class JournalListView(LoginRequiredMixin, EntityListView[JournalViewModel]):
             is_blocked=journal.id in self.blocked_journal_ids,
             block_reason_display=self.block_reasons.get(journal.id, ""),
         )
-
-    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context = super().get_context_data(**kwargs)
-        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
-            context["variant"] = PROTOTYPE_VARIANT
-            context["variant_list_template"] = "journals/prototype/journal_list_d.html"
-        return context
 
 
 journal_list_view = JournalListView.as_view()

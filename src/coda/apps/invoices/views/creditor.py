@@ -15,7 +15,7 @@ from coda.apps.breadcrumbs.decorators import breadcrumb
 from coda.apps.invoices import repository, services
 from coda.apps.invoices.forms import CreditorForm
 from coda.apps.invoices.models import Creditor
-from coda.apps.prototype import PROTOTYPE_VARIANT
+from coda.apps.row_cards import RowCard, row_property
 from coda.apps.views import SimpleSearchEntityListView
 from coda.domain.finance.invoice import CreditorId
 
@@ -26,25 +26,33 @@ class CreditorListView(LoginRequiredMixin, SimpleSearchEntityListView[Creditor, 
     paginate_by = 10
     entity_name = "Creditors"
     entity_create_url = "invoices:creditor_create"
-    entity_list_item_template = "invoices/creditors/list.html"
     use_generic_entity_filter = True
     entity_filter_extra_template = "partials/archived_filter_checkbox.html"
 
     def get_base_queryset(self, request: HttpRequest) -> QuerySet[Creditor]:
         include_archived = request.GET.get("include_archived") == "on"
         queryset = Creditor.all_objects.all() if include_archived else Creditor.objects.all()
-        if request.GET.get("variant") == PROTOTYPE_VARIANT:
-            queryset = queryset.annotate(invoice_count=Count("invoice"))
-        return queryset
+        return queryset.annotate(invoice_count=Count("invoice"))
+
+    def build_row(self, entity: Creditor) -> RowCard:
+        return RowCard(
+            entity=entity,
+            title=entity.name,
+            url=reverse("invoices:creditor_detail", kwargs={"pk": entity.pk}),
+            badges_template=(
+                "invoices/creditors/partials/list_row.html#badges" if entity.archived_at else ""
+            ),
+            actions_template="invoices/creditors/partials/list_row.html#actions",
+            properties=(
+                row_property("Status", "Archived" if entity.archived_at else "Active"),
+                row_property("Invoices", getattr(entity, "invoice_count", 0)),
+            ),
+        )
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context = super().get_context_data(**kwargs) | {
+        return super().get_context_data(**kwargs) | {
             "include_archived": self.request.GET.get("include_archived") == "on",
         }
-        if self.request.GET.get("variant") == PROTOTYPE_VARIANT:
-            context["variant"] = PROTOTYPE_VARIANT
-            context["variant_list_template"] = "invoices/creditors/prototype/creditor_list_d.html"
-        return context
 
 
 @breadcrumb("Creditor Detail", parent_url_name="invoices:creditor_list")
