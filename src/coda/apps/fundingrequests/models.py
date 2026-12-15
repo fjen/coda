@@ -254,6 +254,11 @@ class FundingRequest(models.Model):
         help_text="True if cost splitting occurred, None/null if unknown (omitted in OpenCost)",
     )
 
+    class Meta:
+        indexes: ClassVar[list[models.Index]] = [
+            models.Index(fields=["-request_date"], name="fundingreq_request_date_idx"),
+        ]
+
     def get_absolute_url(self) -> str:
         return reverse("fundingrequests:detail", kwargs={"pk": self.pk})
 
