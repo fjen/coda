@@ -11,7 +11,7 @@ from the same builder.
 import uuid
 from collections.abc import Sequence
 
-from django.http import HttpRequest
+from django.http import QueryDict
 
 from coda.apps.contracts.models import Contract
 from coda.apps.fundingrequests.forms import (
@@ -25,7 +25,7 @@ from coda.apps.institutions.models import Institution
 from coda.apps.invoices.models import FundingSource
 from coda.apps.journals.models import Journal
 from coda.apps.listfilters import ChipBuilder, FilterSummary
-from coda.apps.publications.models import PublicationAttachedConcept
+from coda.apps.publications.models import Concept, PublicationAttachedConcept
 from coda.apps.publishers.models import Publisher
 from coda.domain.date import DateRange
 
@@ -34,13 +34,17 @@ _DATE_END_KEY = "end_date"
 _DEFAULT_PUBLICATION_TYPE = "all"
 
 
-def _names_by_pk(
-    model: type[Institution | Journal | Publisher | FundingOrganization | FundingSource],
+def names_by_pk(
+    model: type[
+        Institution | Journal | Publisher | FundingOrganization | FundingSource | Label | Contract
+    ],
     values: Sequence[str],
 ) -> dict[str, str]:
-    """pk -> display name for the selected values; unparseable ones (stale
-    URLs) stay unresolved and the chip falls back to the raw value. The
-    label field is the model's own facet_label_field."""
+    """Return pk -> display name for the selected values.
+
+    Unparseable values from stale URLs stay unresolved, and the caller falls
+    back to the raw value. The label field is the model's ``facet_label_field``.
+    """
     pks = [value for value in values if value.isdigit()]
     if not pks:
         return {}
@@ -51,9 +55,13 @@ def _names_by_pk(
     }
 
 
-def _concept_names(values: Sequence[str]) -> dict[str, str]:
-    """entity_id -> name for the selected concepts - both concept-typed facets
-    filter ``PublicationAttachedConcept`` rows by ``entity_id``."""
+def concept_names(values: Sequence[str]) -> dict[str, str]:
+    """Return entity_id -> display name for the selected concepts.
+
+    Filter choices come from the vocabulary ``Concept`` rows. Fall back to
+    ``PublicationAttachedConcept`` rows for values that remain attached to
+    publications after leaving the vocabulary.
+    """
     ids = []
     for value in values:
         try:
@@ -62,16 +70,30 @@ def _concept_names(values: Sequence[str]) -> dict[str, str]:
             continue
     if not ids:
         return {}
-    return {
-        str(entity_id): name
-        for entity_id, name in PublicationAttachedConcept.objects.filter(
-            entity_id__in=ids
-        ).values_list("entity_id", "name")
+
+    names: dict[uuid.UUID, str] = {
+        entity_id: name
+        for entity_id, name in Concept.objects.filter(entity_id__in=ids).values_list(
+            "entity_id", "name"
+        )
+        if name
     }
+    missing = [entity_id for entity_id in ids if entity_id not in names]
+    if missing:
+        names.update(
+            {
+                entity_id: name
+                for entity_id, name in PublicationAttachedConcept.objects.filter(
+                    entity_id__in=missing
+                ).values_list("entity_id", "name")
+                if name
+            }
+        )
+    return {str(entity_id): name for entity_id, name in names.items()}
 
 
 def build_filter_summary(
-    request: HttpRequest,
+    params: QueryDict,
     labels: Sequence[Label],
     contracts: Sequence[Contract],
     *,
@@ -82,19 +104,20 @@ def build_filter_summary(
     date_range: DateRange | None,
     date_range_error: str | None,
 ) -> FilterSummary:
-    """One removable chip per active filter value, in the rail's group order.
+    """Build one removable chip for each active filter value, in rail group order.
 
-    The remove links point at ``list_url_name``/``region_url_name``, so a
-    page reusing the rail (e.g. the statistics page) builds chips that point
-    at itself.
+    The remove links point at ``list_url_name`` and ``region_url_name``. A page
+    that reuses the rail, such as the statistics page, builds chips that point
+    at itself. ``params`` is the filter state: a page's ``request.GET`` or a
+    stored export row's normalized filters. It is not the request.
 
-    Text is the bare value except where that would be ambiguous (dates,
-    contract year, excluded labels, switch). A deleted Contract falls back to
-    its raw id; label chips come from the resolved include/exclude sets, so
-    ids the form dropped never appear.
+    Use the bare value for chip text unless it is ambiguous: dates, contract
+    year, excluded labels, and switches. A deleted contract falls back to its
+    raw id. Label chips come from the resolved include and exclude sets, so ids
+    the form dropped never appear.
     """
     chips = ChipBuilder(
-        request,
+        params,
         list_url_name=list_url_name,
         region_url_name=region_url_name,
     )
@@ -103,7 +126,7 @@ def build_filter_summary(
     chips.multi("payment_methods")
     chips.multi("open_access_type")
 
-    publication_type = request.GET.get("publication_type")
+    publication_type = params.get("publication_type")
     if publication_type and publication_type != _DEFAULT_PUBLICATION_TYPE:
         chips.add("publication_type", publication_type, publication_type.title())
 
@@ -117,25 +140,25 @@ def build_filter_summary(
         error=date_range_error,
     )
 
-    subject_values = request.GET.getlist("subject_area")
-    concept_values = request.GET.getlist("publication_type_concept")
-    concept_names = _concept_names(subject_values + concept_values)
-    chips.multi("subject_area", labels=concept_names)
-    chips.multi("publication_type_concept", labels=concept_names)
+    subject_values = params.getlist("subject_area")
+    concept_values = params.getlist("publication_type_concept")
+    concept_labels = concept_names(subject_values + concept_values)
+    chips.multi("subject_area", labels=concept_labels)
+    chips.multi("publication_type_concept", labels=concept_labels)
     chips.multi("license", labels=dict(license_choices))
     chips.multi(
         "institution",
-        labels=_names_by_pk(Institution, request.GET.getlist("institution")),
+        labels=names_by_pk(Institution, params.getlist("institution")),
     )
     chips.multi(
         "journal",
-        labels=_names_by_pk(Journal, request.GET.getlist("journal")),
+        labels=names_by_pk(Journal, params.getlist("journal")),
     )
-    chips.multi("publisher", labels=_names_by_pk(Publisher, request.GET.getlist("publisher")))
-    chips.multi("funder", labels=_names_by_pk(FundingOrganization, request.GET.getlist("funder")))
+    chips.multi("publisher", labels=names_by_pk(Publisher, params.getlist("publisher")))
+    chips.multi("funder", labels=names_by_pk(FundingOrganization, params.getlist("funder")))
     chips.multi(
         "funding_source",
-        labels=_names_by_pk(FundingSource, request.GET.getlist("funding_source")),
+        labels=names_by_pk(FundingSource, params.getlist("funding_source")),
     )
     chips.multi("cost_type", labels=dict(cost_type_choices))
 
