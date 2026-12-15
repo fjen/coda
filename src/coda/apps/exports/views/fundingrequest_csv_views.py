@@ -397,7 +397,8 @@ def _preview_state(filter_form: FundingRequestListFilterForm) -> dict[str, objec
     ):
         return {"preview_state": "period", "preview_count": None, "preview_rows": []}
     criteria = fq.build_criteria(filter_form.search_params())
-    requests = fq.filtered(*criteria).select_related("publication", "review")
+    requests = fq.filtered(*criteria)
+    preview_count = requests.order_by().values_list("id", flat=True).distinct().count()
     rows = [
         {
             "request_id": request.request_id,
@@ -405,11 +406,11 @@ def _preview_state(filter_form: FundingRequestListFilterForm) -> dict[str, objec
             "request_date": request.request_date,
             "status": request.review.review_result.replace("_", " ").title(),
         }
-        for request in requests[:10]
+        for request in requests.select_related("publication", "review")[:10]
     ]
     return {
         "preview_state": "count",
-        "preview_count": requests.count(),
+        "preview_count": preview_count,
         "preview_rows": rows,
     }
 
